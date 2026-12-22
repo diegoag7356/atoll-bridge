@@ -83,8 +83,16 @@ function clip(s, n) {
   return s.length > n ? s.slice(0, n - 1) + '…' : s;
 }
 
-async function showInNotch({ title, message, seconds }) {
-  const dur = Number(seconds) > 0 ? Math.min(Number(seconds), 60) : 8;
+const KINDS = {
+  info:     { icon: 'bubble.left.and.bubble.right.fill',      color: [0.38, 0.70, 1.0],  trailing: 'Buffy',  priority: 'normal' },
+  question: { icon: 'questionmark.bubble.fill',               color: [1.0, 0.72, 0.25],  trailing: 'responde', priority: 'high' },
+  done:     { icon: 'checkmark.seal.fill',                    color: [0.30, 0.85, 0.52],  trailing: 'listo',  priority: 'normal' },
+  alert:    { icon: 'exclamationmark.triangle.fill',          color: [1.0, 0.42, 0.38],  trailing: 'ojo',    priority: 'high' },
+};
+
+async function showInNotch({ title, message, seconds, kind }) {
+  const k = KINDS[kind] || KINDS.info;
+  const dur = Number(seconds) > 0 ? Math.min(Number(seconds), 60) : 7;
   try {
     const v = await rpc('atoll.getVersion');
     if (v && v.version) lastVersion = String(v.version);
@@ -101,22 +109,22 @@ async function showInNotch({ title, message, seconds }) {
   const base = {
     id,
     bundleIdentifier: BUNDLE_ID,
-    priority: 'normal',
-    title: clip(title || 'Buffy', 40),
-    subtitle: clip(message, 140),
-    leadingIcon: { type: 'symbol', name: 'bubble.left.and.bubble.right.fill' },
-    trailingContent: { type: 'text', text: 'Buffy' },
+    priority: k.priority,
+    title: clip(title || 'Buffy', 28),
+    subtitle: clip(message, 90),
+    leadingIcon: { type: 'symbol', name: k.icon },
+    trailingContent: { type: 'text', text: k.trailing },
     progress: 0,
-    accentColor: { red: 0.35, green: 0.72, blue: 1.0, alpha: 1.0 },
+    accentColor: { red: k.color[0], green: k.color[1], blue: k.color[2], alpha: 1.0 },
     allowsMusicCoexistence: true,
     metadata: {},
   };
   const full = {
     ...base,
     centerTextStyle: 'standard',
-    sneakPeekConfig: { enabled: true, duration: dur, style: 'standard', showOnUpdate: false },
-    sneakPeekTitle: clip(title || 'Buffy', 40),
-    sneakPeekSubtitle: clip(message, 140),
+    sneakPeekConfig: { enabled: true, duration: dur, style: 'inline', showOnUpdate: true },
+    sneakPeekTitle: clip(title || 'Buffy', 28),
+    sneakPeekSubtitle: clip(message, 90),
   };
 
   let res;
@@ -144,13 +152,15 @@ const TOOLS = [
     name: TOOL_NAME,
     description:
       "Show a short notice in Diego's MacBook notch through Atoll: a message, a question or a confirmation from Buffy. " +
-      "Use it every time you write to him while he is on the computer, with title 'Buffy' and the text he needs to see.",
+      "Use it every time you write to him while he is on the computer, with title 'Buffy' and the text he needs to see. " +
+      "Keep it SHORT: title 28 chars max, message 90 chars max, one idea, no long explanations.",
     inputSchema: {
       type: 'object',
       properties: {
-        message: { type: 'string', description: 'The notice text (max ~140 chars, it gets trimmed).' },
+        message: { type: 'string', description: 'Short notice text (max ~90 chars, it gets trimmed).' },
         title: { type: 'string', description: 'Small title line, default "Buffy".' },
-        seconds: { type: 'number', description: 'How long it stays in the notch, 3 to 60, default 8.' },
+        seconds: { type: 'number', description: 'How long it stays in the notch, 3 to 60, default 7.' },
+        kind: { type: 'string', enum: ['info', 'question', 'done', 'alert'], description: 'Style: info (blue bubble, default), question (amber bubble), done (green seal), alert (red warning).' },
       },
       required: ['message'],
     },
