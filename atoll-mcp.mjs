@@ -76,6 +76,7 @@ async function rpc(method, params = {}) {
 }
 
 let lastActivityId = null;
+let lastVersion = 'desconocida';
 
 function clip(s, n) {
   s = String(s ?? '').replace(/\s+/g, ' ').trim();
@@ -84,17 +85,23 @@ function clip(s, n) {
 
 async function showInNotch({ title, message, seconds }) {
   const dur = Number(seconds) > 0 ? Math.min(Number(seconds), 60) : 8;
+  try {
+    const v = await rpc('atoll.getVersion');
+    if (v && v.version) lastVersion = String(v.version);
+  } catch {}
+  const version = lastVersion;
   await rpc('atoll.requestAuthorization', { bundleIdentifier: BUNDLE_ID });
 
   if (lastActivityId) {
     try { await rpc('atoll.dismissLiveActivity', { activityID: lastActivityId, bundleIdentifier: BUNDLE_ID }); } catch {}
+    lastActivityId = null;
   }
 
   const id = 'buffy-' + Date.now();
-  const descriptor = {
+  const base = {
     id,
     bundleIdentifier: BUNDLE_ID,
-    priority: 'high',
+    priority: 'normal',
     title: clip(title || 'Buffy', 40),
     subtitle: clip(message, 140),
     leadingIcon: { type: 'symbol', name: 'bubble.left.and.bubble.right.fill' },
@@ -103,13 +110,22 @@ async function showInNotch({ title, message, seconds }) {
     accentColor: { red: 0.35, green: 0.72, blue: 1.0, alpha: 1.0 },
     allowsMusicCoexistence: true,
     metadata: {},
+  };
+  const full = {
+    ...base,
     centerTextStyle: 'standard',
     sneakPeekConfig: { enabled: true, duration: dur, style: 'standard', showOnUpdate: false },
     sneakPeekTitle: clip(title || 'Buffy', 40),
     sneakPeekSubtitle: clip(message, 140),
   };
 
-  const res = await rpc('atoll.presentLiveActivity', { descriptor });
+  let res;
+  try {
+    res = await rpc('atoll.presentLiveActivity', { descriptor: full });
+  } catch (e) {
+    // Reintento con el aviso mínimo, por si esta versión de Atoll no acepta algún campo opcional
+    res = await rpc('atoll.presentLiveActivity', { descriptor: base });
+  }
   if (res && res.success === false) throw new Error('Atoll rechazó el aviso');
   lastActivityId = id;
   // Se quita solo pasado el tiempo
@@ -119,7 +135,7 @@ async function showInNotch({ title, message, seconds }) {
       lastActivityId = null;
     }
   }, dur * 1000 + 500).unref?.();
-  return { shown: true, seconds: dur };
+  return { shown: true, seconds: dur, version };
 }
 
 // ---------- Servidor MCP por stdio ----------
@@ -171,14 +187,14 @@ async function handle(msg) {
       return send({
         jsonrpc: '2.0',
         id,
-        result: { content: [{ type: 'text', text: 'Aviso mostrado en el notch durante ' + out.seconds + ' s.' }] },
+        result: { content: [{ type: 'text', text: 'Aviso mostrado en el notch durante ' + out.seconds + ' s. (Atoll ' + out.version + ')' }] },
       });
     } catch (e) {
       log('error:', e?.message || e);
       return send({
         jsonrpc: '2.0',
         id,
-        result: { isError: true, content: [{ type: 'text', text: 'No se pudo mostrar: ' + (e?.message || e) }] },
+        result: { isError: true, content: [{ type: 'text', text: 'No se pudo mostrar (Atoll ' + lastVersion + '): ' + (e?.message || e) }] },
       });
     }
   }
