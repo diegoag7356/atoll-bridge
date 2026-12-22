@@ -10,7 +10,7 @@ const TOOL_NAME = 'notch_notify';
 
 const log = (...a) => process.stderr.write('[atoll-mcp] ' + a.join(' ') + '\n');
 
-// ---------- Cliente RPC minimo para Atoll ----------
+// ---------- Cliente RPC mínimo para Atoll ----------
 let sock = null;
 let sockReady = null;
 let nextId = 1;
@@ -42,7 +42,7 @@ function connectAtoll() {
     ws.addEventListener('close', () => {
       sock = null;
       sockReady = null;
-      for (const [, p] of pending) p.reject(new Error('Conexion con Atoll cerrada'));
+      for (const [, p] of pending) p.reject(new Error('Conexión con Atoll cerrada'));
       pending.clear();
     });
     ws.addEventListener('message', (ev) => {
@@ -65,7 +65,7 @@ async function rpc(method, params = {}) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       pending.delete(id);
-      reject(new Error('Atoll no contesto a ' + method));
+      reject(new Error('Atoll no contestó a ' + method));
     }, 5000);
     pending.set(id, {
       resolve: (v) => { clearTimeout(timer); resolve(v); },
@@ -79,7 +79,7 @@ let lastActivityId = null;
 
 function clip(s, n) {
   s = String(s ?? '').replace(/\s+/g, ' ').trim();
-  return s.length > n ? s.slice(0, n - 1) + '...' : s;
+  return s.length > n ? s.slice(0, n - 1) + '…' : s;
 }
 
 async function showInNotch({ title, message, seconds }) {
@@ -104,14 +104,15 @@ async function showInNotch({ title, message, seconds }) {
     allowsMusicCoexistence: true,
     metadata: {},
     centerTextStyle: 'standard',
-    sneakPeekConfig: { enabled: true, duration: dur, style: 'standard' },
+    sneakPeekConfig: { enabled: true, duration: dur, style: 'standard', showOnUpdate: false },
     sneakPeekTitle: clip(title || 'Buffy', 40),
     sneakPeekSubtitle: clip(message, 140),
   };
 
   const res = await rpc('atoll.presentLiveActivity', { descriptor });
-  if (res && res.success === false) throw new Error('Atoll rechazo el aviso');
+  if (res && res.success === false) throw new Error('Atoll rechazó el aviso');
   lastActivityId = id;
+  // Se quita solo pasado el tiempo
   setTimeout(() => {
     if (lastActivityId === id) {
       rpc('atoll.dismissLiveActivity', { activityID: id, bundleIdentifier: BUNDLE_ID }).catch(() => {});
